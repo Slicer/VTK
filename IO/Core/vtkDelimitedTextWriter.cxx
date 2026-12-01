@@ -113,33 +113,27 @@ struct vtkDelimitedTextWriterGetDataString
     vtkDelimitedTextWriter* writer, bool* first)
   {
     auto values = vtk::DataArrayValueRange<vtk::detail::DynamicTupleSize, T>(array);
-    int numComps = array->GetNumberOfComponents();
-    vtkIdType index = tupleIndex * numComps;
+    const int numComps = array->GetNumberOfComponents();
+    const vtkIdType tupleOffset = tupleIndex * numComps;
     for (int cc = 0; cc < numComps; cc++)
     {
-      if ((index + cc) < array->GetNumberOfValues())
+      if (!*first)
       {
-        if (!*first)
-        {
-          (*stream) << writer->GetFieldDelimiter();
-        }
-        *first = false;
+        (*stream) << writer->GetFieldDelimiter();
+      }
+      *first = false;
+
+      const vtkIdType valueIndex = tupleOffset + cc;
+      if (valueIndex < array->GetNumberOfValues())
+      {
         if constexpr (std::is_same_v<TArray, vtkStringArray>)
         {
-          (*stream) << writer->GetString(values[numComps * index + cc]);
+          (*stream) << writer->GetString(values[valueIndex]);
         }
         else
         {
-          (*stream) << values[numComps * index + cc];
+          (*stream) << values[valueIndex];
         }
-      }
-      else
-      {
-        if (!*first)
-        {
-          (*stream) << writer->GetFieldDelimiter();
-        }
-        *first = false;
       }
     }
   }

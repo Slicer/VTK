@@ -10,6 +10,7 @@
 #include "vtkTable.h"
 
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <string>
 
@@ -48,10 +49,10 @@ int TestDelimitedTextWriter(int, char*[])
     return EXIT_FAILURE;
   }
 
-  const char* output = writer->RegisterAndGetOutputString();
+  std::unique_ptr<char[]> output(writer->RegisterAndGetOutputString());
 
   // Test the Output
-  std::string outputStr(output);
+  std::string outputStr(output.get());
   // Check that the header contains all column names
   if (outputStr.find("Integers") == std::string::npos ||
     outputStr.find("Doubles") == std::string::npos ||
@@ -106,28 +107,36 @@ int TestDelimitedTextWriter(int, char*[])
     }
   }
 
-  // Now test scientific notation and increased precision
+  // Test scientific notation and increased precision with multi-component columns.
   intArray->Reset();
   doubleArray->Reset();
   stringArray->Reset();
+  intArray->SetNumberOfComponents(2);
+  stringArray->SetNumberOfComponents(2);
   for (int i = 0; i < 5; ++i)
   {
-    intArray->InsertNextValue(i * 200000);
+    intArray->InsertNextTuple2(i, i * 200000);
     doubleArray->InsertNextValue(i * 0.00012345);
-    stringArray->InsertNextValue("String " + vtk::to_string(i));
+    stringArray->InsertNextValue("Left " + vtk::to_string(i));
+    stringArray->InsertNextValue("Right " + vtk::to_string(i));
   }
   writer->SetPrecision(10);
   writer->SetNotationToScientific();
-  writer->Write();
+  if (!writer->Write())
+  {
+    std::cerr << "Error: Failure on write." << std::endl;
+    return EXIT_FAILURE;
+  }
 
-  output = writer->RegisterAndGetOutputString();
-  outputStr = std::string(output);
+  output.reset(writer->RegisterAndGetOutputString());
+  outputStr = output.get();
   // Check that the header contains all column names
   if (outputStr.find("Integers") == std::string::npos ||
     outputStr.find("Doubles") == std::string::npos ||
     outputStr.find("Strings") == std::string::npos)
   {
     std::cerr << "Error: Output string missing column names." << std::endl;
+    return EXIT_FAILURE;
   }
   // Check that there are 5 rows of data
   rowCount = 0;
@@ -160,22 +169,15 @@ int TestDelimitedTextWriter(int, char*[])
   {
     std::getline(iss, line);
   }
-  if (std::getline(iss, line))
+  const std::string expected = R"(3,600000,3.7035000000e-04,"Left 3","Right 3")";
+  if (!std::getline(iss, line) || line != expected)
   {
-    if (line.find("600000,3.7035000000e-04,\"String 3\"") == std::string::npos)
-    {
-      std::cerr << "Error: Fourth data row does not match expected values." << std::endl;
-      std::cerr << "\tExpected: 600000,3.7035000000e-04,\"String 3\"\n";
-      std::cerr << "\tFound: " << line << "\n";
-      return EXIT_FAILURE;
-    }
-    else
-    {
-      std::cout << "Fourth data row matches expected values." << std::endl;
-    }
+    std::cerr << "Error: Fourth data row does not match expected values.\n"
+              << "\tExpected: " << expected << "\n\tFound: " << line << std::endl;
+    return EXIT_FAILURE;
   }
 
-  std::cout << "Delimited Text Output:\n" << output << std::endl;
+  std::cout << "Delimited Text Output:\n" << outputStr << std::endl;
 
   return EXIT_SUCCESS;
 }
